@@ -1,9 +1,13 @@
+fn rounded_to_tenths(count: u64, unit: u64) -> f64 {
+    (count as f64 / unit as f64 * 10.0).round() / 10.0
+}
+
 pub fn compact_count(count: u64) -> String {
-    if count >= 1_000_000_000 {
+    if rounded_to_tenths(count, 1_000_000) >= 1_000.0 {
         return format!("{:.1}B", count as f64 / 1_000_000_000.0);
     }
 
-    if count >= 1_000_000 {
+    if rounded_to_tenths(count, 1_000) >= 1_000.0 {
         return format!("{:.1}M", count as f64 / 1_000_000.0);
     }
 
@@ -90,6 +94,9 @@ mod tests {
         assert_eq!(compact_count(12_400), "12.4K");
         assert_eq!(compact_count(3_260_000), "3.3M");
         assert_eq!(compact_count(45_681_488_643), "45.7B");
+        assert_eq!(compact_count(999_949), "999.9K");
+        assert_eq!(compact_count(999_950), "1.0M");
+        assert_eq!(compact_count(999_950_000), "1.0B");
         assert_eq!(group_thousands(1234567), "1,234,567");
         assert_eq!(group_thousands(999), "999");
     }
