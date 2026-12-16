@@ -216,6 +216,10 @@ impl eframe::App for App {
             self.handle_message(message);
         }
 
+        if context.input(|input| input.events.contains(&egui::Event::WindowFocused(true))) {
+            self.reload_sober_config();
+        }
+
         if let Some(link) = self.pending_link.take() {
             self.launch(Launch::Link(link));
         }

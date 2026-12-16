@@ -67,7 +67,7 @@ fn draw_sober_toggles(app: &mut App, ui: &Ui, position: Pos2, width: f32) -> f32
         None => return position.y,
     };
     let mut y = position.y;
-    let mut changed = false;
+    let mut toggled = None;
 
     for (key, name, description) in SOBER_TOGGLES {
         let enabled = match config.toggle_state(key) {
@@ -76,13 +76,13 @@ fn draw_sober_toggles(app: &mut App, ui: &Ui, position: Pos2, width: f32) -> f32
         };
 
         if draw_toggle_row(ui, pos2(position.x, y), width, (key, name, description, enabled), &mut y) {
-            config.set_toggle(key, !enabled);
-            changed = true;
+            toggled = Some((key, !enabled));
         }
     }
 
-    if changed {
-        let result = config.save();
+    if let Some((key, enabled)) = toggled {
+        let result = config.edit(|latest| latest.set_toggle(key, enabled));
+        app.flags = config.fast_flags();
         app.sober_config = Some(config);
         app.report_result(result, "Saved to Sober");
     }

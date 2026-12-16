@@ -25,8 +25,9 @@ pub(super) fn draw_flags_panel(app: &mut App, ui: &mut Ui, position: Pos2, width
     }
 
     if let Some(key) = remove {
-        app.flags.remove(&key);
-        app.save_flags();
+        app.edit_flags(|flags| {
+            flags.remove(&key);
+        });
     }
 
     y += 12.0;

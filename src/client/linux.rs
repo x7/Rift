@@ -129,6 +129,16 @@ impl SoberConfig {
         Ok(())
     }
 
+    pub fn edit(&mut self, change: impl FnOnce(&mut Self)) -> Result<()> {
+        if let Some(latest) = Self::load() {
+            *self = latest;
+        }
+
+        change(self);
+
+        self.save()
+    }
+
     pub fn toggle_state(&self, key: &str) -> Option<bool> {
         self.data.get(key)?.as_bool()
     }
