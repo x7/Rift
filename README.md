@@ -20,6 +20,14 @@ A native Roblox launcher written in Rust with egui. It opens fast, looks clean, 
 
 On Linux, Sober keeps its own Roblox login, so the Rift account you pick doesn't change who Sober plays as.
 
+## Install
+
+Download the [latest build](https://github.com/x7/Rift/releases/latest).
+
+- **Windows:** unpack `rift-windows.zip` and run `rift.exe`.
+- **macOS:** unpack `rift-macos.zip` and move `Rift.app` to Applications. It runs on Apple silicon and Intel. The app isn't notarized, so macOS will ask you to allow it in Privacy & Security the first time.
+- **Linux (x86-64):** unpack `rift-linux.tar.gz` and run `rift`, or `install.sh` to add it to your app menu.
+
 ## Building
 
 You need Rust 1.85 or newer.

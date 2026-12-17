@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Rift
+Comment=Roblox launcher
+Exec=rift
+Icon=rift
+Terminal=false
+Categories=Game;
+StartupWMClass=rift
