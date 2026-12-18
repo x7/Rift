@@ -93,8 +93,7 @@ impl App {
         let (sender, receiver) = channel();
         let os = client::current_os();
         let store = Store::load();
-        let sober = (os == Os::Linux).then(SoberConfig::load).flatten();
-        let flags = sober.as_ref().map_or_else(|| store.fast_flags.clone(), SoberConfig::fast_flags);
+        let flags = store.fast_flags.clone();
 
         let mut app = Self {
             os,
@@ -113,7 +112,7 @@ impl App {
             searching: false,
             join_text: String::new(),
             linux_status: None,
-            sober_config: sober,
+            sober_config: None,
             flags,
             flag_key: String::new(),
             flag_value: String::new(),
@@ -132,6 +131,7 @@ impl App {
         };
 
         app.refresh_linux();
+        app.reload_sober_config();
         app.spawn(|| Message::DiscoverSorts(games::fetch_discover_sorts()));
         app.refresh_account();
 
@@ -175,7 +175,7 @@ impl App {
             Message::FlatpakFinished(name, result) => {
                 self.install_progress = None;
                 self.report_result(result, &format!("{name} is ready"));
-                self.sober_config = SoberConfig::load();
+                self.reload_sober_config();
                 self.refresh_linux();
             }
             Message::LoginCode(result) => self.on_login_code(result),

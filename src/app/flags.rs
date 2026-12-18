@@ -3,22 +3,42 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::App;
+use crate::client::Os;
 use crate::client::linux::SoberConfig;
 use crate::views::settings::flags::parse_flag_value;
 
 impl App {
     pub fn reload_sober_config(&mut self) {
-        if self.sober_config.is_none() {
+        if self.os != Os::Linux {
             return;
         }
 
         if let Some(config) = SoberConfig::load() {
             self.flags = config.fast_flags();
             self.sober_config = Some(config);
+            self.move_pending_flags_to_sober();
         }
     }
 
-    pub fn edit_flags(&mut self, change: impl FnOnce(&mut BTreeMap<String, Value>)) {
+    fn move_pending_flags_to_sober(&mut self) {
+        if self.store.fast_flags.is_empty() {
+            return;
+        }
+
+        let pending = self.store.fast_flags.clone();
+        let saved = self.edit_flags(|flags| {
+            for (key, value) in pending {
+                flags.entry(key).or_insert(value);
+            }
+        });
+
+        if saved {
+            self.store.fast_flags.clear();
+            self.store.save();
+        }
+    }
+
+    pub fn edit_flags(&mut self, change: impl FnOnce(&mut BTreeMap<String, Value>)) -> bool {
         if let Some(config) = self.sober_config.as_mut() {
             let result = config.edit(|latest| {
                 let mut flags = latest.fast_flags();
@@ -26,14 +46,18 @@ impl App {
                 latest.set_fast_flags(&flags);
             });
             self.flags = config.fast_flags();
+            let saved = result.is_ok();
             self.report_result(result, "Saved to Sober");
-            return;
+
+            return saved;
         }
 
         change(&mut self.flags);
         self.store.fast_flags = self.flags.clone();
         self.store.save();
         self.show_toast("Saved, applies next launch", true);
+
+        true
     }
 
     pub fn add_flag(&mut self) {
