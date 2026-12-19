@@ -93,7 +93,7 @@ pub fn list(cookie: &str, user: u64) -> Result<Vec<Friend>> {
                 name: user_id.name,
                 display_name: user_id.display_name,
                 presence: presence_from_kind(user_presence.map_or(0, |user_presence| user_presence.user_presence_type)),
-                place_id: user_presence.and_then(|user_presence| user_presence.root_place_id.or(user_presence.place_id)),
+                place_id: user_presence.and_then(join_place),
                 server_id: user_presence.and_then(|user_presence| user_presence.game_id.clone()),
                 location: user_presence.and_then(|user_presence| user_presence.last_location.clone()).unwrap_or_default(),
             }
@@ -102,6 +102,13 @@ pub fn list(cookie: &str, user: u64) -> Result<Vec<Friend>> {
     friends.sort_by_key(|friend| presence_order(&friend.presence));
 
     Ok(friends)
+}
+
+fn join_place(presence: &RawPresence) -> Option<u64> {
+    match presence.game_id {
+        Some(_) => presence.place_id.or(presence.root_place_id),
+        None => presence.root_place_id.or(presence.place_id),
+    }
 }
 
 fn presence_order(presence: &Presence) -> u8 {
@@ -122,5 +129,16 @@ mod tests {
         let mut list = vec![Presence::Offline, Presence::Studio, Presence::InGame, Presence::Online];
         list.sort_by_key(presence_order);
         assert_eq!(list, vec![Presence::InGame, Presence::Online, Presence::Studio, Presence::Offline]);
+    }
+
+    fn in_place(place: u64, root: u64, server: Option<&str>) -> RawPresence {
+        RawPresence { user_id: 1, user_presence_type: 2, last_location: None, root_place_id: Some(root), place_id: Some(place), game_id: server.map(str::to_string) }
+    }
+
+    #[test]
+    fn joins_the_place_the_friend_is_in() {
+        assert_eq!(join_place(&in_place(6839171747, 6516141723, Some("job"))), Some(6839171747));
+        assert_eq!(join_place(&in_place(6839171747, 6516141723, None)), Some(6516141723));
+        assert_eq!(join_place(&in_place(77, 77, Some("job"))), Some(77));
     }
 }
