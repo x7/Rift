@@ -68,9 +68,11 @@ fn draw_thumbnail_strip(app: &mut App, ui: &Ui, position: Pos2, width: f32, shot
     let fit = (((width + 8.0) / (thumb_width + 8.0)).floor() as usize).max(1);
     let painter = ui.painter().clone();
     let mut picked = shot;
+    let first = first_visible_thumbnail(shot, fit);
 
-    for (index, url) in shots.iter().take(fit).enumerate() {
-        let rect = Rect::from_min_size(pos2(position.x + index as f32 * (thumb_width + 8.0), position.y), vec2(thumb_width, thumb_height));
+    for (index, url) in shots.iter().enumerate().skip(first).take(fit) {
+        let slot = (index - first) as f32;
+        let rect = Rect::from_min_size(pos2(position.x + slot * (thumb_width + 8.0), position.y), vec2(thumb_width, thumb_height));
         let response = kit::interact_rect(ui, Id::new("shot").with(index), rect);
         match app.images.texture_for_url(url).map(|texture| (texture.id(), texture.size())) {
             Some((id, size)) => {
@@ -96,4 +98,28 @@ fn draw_thumbnail_strip(app: &mut App, ui: &Ui, position: Pos2, width: f32, shot
     }
 
     picked
+}
+
+fn first_visible_thumbnail(shot: usize, fit: usize) -> usize {
+    (shot + 1).saturating_sub(fit.max(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_current_shot_in_the_strip() {
+        for shots in 1..=10 {
+            for fit in 1..=6 {
+                for shot in 0..shots {
+                    let first = first_visible_thumbnail(shot, fit);
+                    assert!((first..first + fit).contains(&shot), "shot {shot} of {shots} hidden with {fit} slots");
+                }
+            }
+        }
+
+        assert_eq!(first_visible_thumbnail(2, 5), 0);
+        assert_eq!(first_visible_thumbnail(7, 5), 3);
+    }
 }
