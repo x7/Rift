@@ -25,12 +25,13 @@ use crate::ui::toast::{self, Toast};
 use crate::views::View;
 use crate::views::game::GamePage;
 use crate::{overlays, shell};
+use self::discover::Search;
 use self::launch::Launch;
 use self::store::{Installed, Store};
 
 pub enum Message {
     DiscoverSorts(Result<Vec<Sort>>),
-    SearchResults(String, Result<Vec<Game>>),
+    SearchResults(u64, String, Result<Vec<Game>>),
     PlaceResolved(Result<Game>),
     ClientReady(Result<Installed>, bool),
     Launched(Result<()>),
@@ -61,8 +62,7 @@ pub struct App {
     pub selected_game: Option<Game>,
     pub discover_tab: String,
     pub query: String,
-    pub search_results: Option<(String, Vec<Game>)>,
-    pub searching: bool,
+    pub search: Search,
     pub join_text: String,
     pub linux_status: Option<Status>,
     pub sober_config: Option<SoberConfig>,
@@ -108,8 +108,7 @@ impl App {
             selected_game: None,
             discover_tab: "all".into(),
             query: String::new(),
-            search_results: None,
-            searching: false,
+            search: Search::default(),
             join_text: String::new(),
             linux_status: None,
             sober_config: None,
@@ -166,7 +165,7 @@ impl App {
                 self.sorts = Some(Vec::new());
                 self.show_toast(format!("Couldn't load games: {error}"), false);
             }
-            Message::SearchResults(query, result) => self.on_search_results(query, result),
+            Message::SearchResults(id, query, result) => self.on_search_results(id, query, result),
             Message::PlaceResolved(Ok(game)) => self.play(Some(game)),
             Message::PlaceResolved(Err(error)) => self.show_toast(error.to_string(), false),
             Message::ClientReady(result, launched) => self.on_client_ready(result, launched),

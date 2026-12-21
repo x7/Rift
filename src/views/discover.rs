@@ -40,24 +40,24 @@ fn draw_toolbar(app: &mut App, ui: &mut Ui, left: f32, width: f32, top: f32, sor
     let mut items = vec![("all", "Everything")];
     items.extend(keys.iter().zip(sorts).map(|(key, label)| (key.as_str(), label.title.as_str())));
 
-    let selected_tab = match app.search_results.is_some() {
+    let selected_tab = match app.search.results.is_some() {
         true => "",
         false => app.discover_tab.as_str(),
     };
     let picked = parts::draw_pill_tabs(ui, Id::new("discTabs"), pos2(left, search.bottom() + 14.0), &items, selected_tab);
     if let Some(key) = picked {
         app.discover_tab = key;
-        app.search_results = None;
+        app.search.clear();
     }
 }
 
 fn draw_discover_body(app: &mut App, ui: &Ui, left: f32, top: f32, width: f32, sorts: &[Sort]) -> f32 {
-    if app.searching || app.sorts.is_none() {
+    if app.search.searching() || app.sorts.is_none() {
         kit::draw_spinner(ui.painter(), pos2(left + 10.0, top + 10.0), 18.0, ACCENT);
         return 24.0;
     }
 
-    if let Some((query, games)) = app.search_results.clone() {
+    if let Some((query, games)) = app.search.results.clone() {
         return draw_results(app, ui, left, top, width, &query, &games);
     }
 
@@ -105,7 +105,7 @@ fn draw_results(app: &mut App, ui: &Ui, left: f32, top: f32, width: f32, query: 
     let clear_button = button(ButtonKind::Ghost, "Clear").small().icon("x");
     let (clear, _) = kit::draw_button(ui, Id::new("discClear"), pos2(left + label_width + 14.0, top + 1.0), &clear_button);
     if clear.clicked() {
-        app.search_results = None;
+        app.search.clear();
         app.query.clear();
     }
 
