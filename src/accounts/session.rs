@@ -20,6 +20,25 @@ pub struct Login {
     pub next_poll_at: f64,
 }
 
+impl Login {
+    fn take_code(&mut self, result: Result<QuickLoginCode>, now: f64) {
+        self.busy = false;
+        self.linked_account = None;
+        match result {
+            Ok(code) => {
+                self.code = Some(code);
+                self.next_poll_at = now + POLL_INTERVAL;
+            }
+            Err(error) => self.error = Some(format!("Couldn't get a sign in code: {error}")),
+        }
+    }
+
+    fn take_linked_account(&mut self, name: Option<String>) {
+        self.error = None;
+        self.linked_account = name;
+    }
+}
+
 fn finish_login(code: QuickLoginCode) -> Result<Account> {
     let cookie = auth::finish_quick_login(&code)?;
     let current_user = auth::fetch_current_user(&cookie)?;
@@ -51,20 +70,8 @@ impl App {
 
     pub fn on_login_code(&mut self, result: Result<QuickLoginCode>) {
         let now = self.current_time();
-        let login = match self.login.as_mut() {
-            Some(login) => login,
-            None => return,
-        };
-
-        login.busy = false;
-        login.linked_account = None;
-        match result {
-            Ok(code) => {
-                login.code = Some(code);
-                login.error = None;
-                login.next_poll_at = now + POLL_INTERVAL;
-            }
-            Err(error) => login.error = Some(format!("Couldn't get a sign in code: {error}")),
+        if let Some(login) = self.login.as_mut() {
+            login.take_code(result, now);
         }
     }
 
@@ -104,9 +111,10 @@ impl App {
         };
 
         match status.status.as_str() {
-            "UserLinked" => login.linked_account = status.account_name,
+            "UserLinked" => login.take_linked_account(status.account_name),
             "Validated" => {
                 let code = login.code.clone();
+                login.error = None;
                 login.finishing = true;
                 if let Some(code) = code {
                     self.spawn(move || Message::SignedIn(finish_login(code)));
@@ -251,5 +259,37 @@ impl App {
                 self.on_session_failed(id, error);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fresh_code(code: &str) -> Result<QuickLoginCode> {
+        Ok(QuickLoginCode { code: code.into(), private_key: "key".into() })
+    }
+
+    #[test]
+    fn a_failed_sign_in_stays_on_screen_after_the_new_code_arrives() {
+        let mut login = Login { error: Some("Roblox wants an extra check for this sign in, try again in a minute".into()), busy: true, ..Default::default() };
+
+        login.take_code(fresh_code("ABC123"), 10.0);
+        assert_eq!(login.code.as_ref().map(|code| code.code.as_str()), Some("ABC123"));
+        assert_eq!(login.error.as_deref(), Some("Roblox wants an extra check for this sign in, try again in a minute"));
+        assert!(!login.busy);
+
+        login.take_linked_account(Some("builder".into()));
+        assert_eq!(login.error, None);
+        assert_eq!(login.linked_account.as_deref(), Some("builder"));
+    }
+
+    #[test]
+    fn a_code_that_cannot_be_fetched_says_so() {
+        let mut login = Login { busy: true, ..Default::default() };
+
+        login.take_code(Err(anyhow::anyhow!("timed out")), 0.0);
+        assert_eq!(login.error.as_deref(), Some("Couldn't get a sign in code: timed out"));
+        assert!(login.code.is_none());
     }
 }
