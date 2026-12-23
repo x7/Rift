@@ -40,7 +40,7 @@ pub enum Message {
     LoginCode(Result<QuickLoginCode>),
     LoginStatus(Result<QuickLoginStatus>),
     SignedIn(Result<Account>),
-    AccountRefreshed(u64, Result<(CurrentUser, u64)>),
+    AccountRefreshed(u64, Result<(CurrentUser, Option<u64>)>),
     FriendsLoaded(u64, Result<Vec<Friend>>),
     GameInfoLoaded(u64, Result<GameInfo>),
     GalleryLoaded(u64, Vec<String>),

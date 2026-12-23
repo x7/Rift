@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::app::store;
+use crate::roblox::auth::CurrentUser;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Account {
@@ -17,6 +18,16 @@ pub struct Account {
     pub cookie: String,
     #[serde(default)]
     pub robux: Option<u64>,
+}
+
+impl Account {
+    pub fn refresh(&mut self, user: CurrentUser, robux: Option<u64>) {
+        self.name = user.name;
+        self.display_name = user.display_name;
+        if robux.is_some() {
+            self.robux = robux;
+        }
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -103,5 +114,26 @@ mod tests {
         assert_eq!(account.active, Some(2));
         account.remove(2);
         assert_eq!(account.active, None);
+    }
+
+    fn signed_in_as(name: &str) -> CurrentUser {
+        CurrentUser { id: 1, name: name.into(), display_name: name.to_uppercase() }
+    }
+
+    #[test]
+    fn a_balance_that_cannot_be_read_keeps_the_last_one() {
+        let mut account = Account { robux: Some(1250), ..test_account(1) };
+
+        account.refresh(signed_in_as("builder"), None);
+        assert_eq!(account.robux, Some(1250));
+        assert_eq!(account.name, "builder");
+        assert_eq!(account.display_name, "BUILDER");
+
+        account.refresh(signed_in_as("builder"), Some(80));
+        assert_eq!(account.robux, Some(80));
+
+        let mut fresh = test_account(2);
+        fresh.refresh(signed_in_as("newcomer"), None);
+        assert_eq!(fresh.robux, None);
     }
 }

@@ -162,7 +162,7 @@ impl App {
 
         self.spawn(move || {
             let result = auth::fetch_current_user(&account.cookie).and_then(|current_user| {
-                let robux = auth::fetch_robux(&account.cookie, current_user.id).unwrap_or(0);
+                let robux = auth::fetch_robux(&account.cookie, current_user.id).ok();
 
                 Ok((current_user, robux))
             });
@@ -172,16 +172,14 @@ impl App {
         self.refresh_friends();
     }
 
-    pub fn on_account_refreshed(&mut self, id: u64, result: Result<(CurrentUser, u64)>) {
+    pub fn on_account_refreshed(&mut self, id: u64, result: Result<(CurrentUser, Option<u64>)>) {
         let (current_user, robux) = match result {
             Ok(loaded) => loaded,
             Err(error) => return self.on_session_failed(id, error),
         };
 
         if let Some(account) = self.accounts.list.iter_mut().find(|account| account.id == id) {
-            account.name = current_user.name;
-            account.display_name = current_user.display_name;
-            account.robux = Some(robux);
+            account.refresh(current_user, robux);
         }
 
         self.accounts.save();
