@@ -39,6 +39,21 @@ impl Login {
     }
 }
 
+#[derive(Default)]
+pub struct FriendsList {
+    pub list: Option<Vec<Friend>>,
+    pub failed: bool,
+}
+
+impl FriendsList {
+    fn finish(&mut self, result: Result<Vec<Friend>>) -> Result<()> {
+        self.failed = result.is_err();
+        self.list = Some(result?);
+
+        Ok(())
+    }
+}
+
 fn finish_login(code: QuickLoginCode) -> Result<Account> {
     let cookie = auth::finish_quick_login(&code)?;
     let current_user = auth::fetch_current_user(&cookie)?;
@@ -150,7 +165,7 @@ impl App {
         self.show_toast(format!("Signed in as {}", account.display_name), true);
         self.accounts.add_or_update(account);
         self.accounts.save();
-        self.friends = None;
+        self.friends = FriendsList::default();
         self.refresh_friends();
     }
 
@@ -193,7 +208,7 @@ impl App {
         let name = self.accounts.list.iter().find(|account| account.id == id).map(|account| account.display_name.clone()).unwrap_or_default();
         self.accounts.remove(id);
         self.accounts.save();
-        self.friends = None;
+        self.friends = FriendsList::default();
         self.show_toast(format!("{name} was signed out on Roblox's side, sign in again"), false);
     }
 
@@ -205,7 +220,7 @@ impl App {
 
         self.accounts.active = Some(id);
         self.accounts.save();
-        self.friends = None;
+        self.friends = FriendsList::default();
         self.refresh_account();
     }
 
@@ -222,7 +237,7 @@ impl App {
         });
         self.accounts.remove(id);
         self.accounts.save();
-        self.friends = None;
+        self.friends = FriendsList::default();
         self.show_toast(format!("Signed out of {}", account.display_name), true);
         self.refresh_account();
     }
@@ -233,6 +248,7 @@ impl App {
             None => return,
         };
 
+        self.friends.failed = false;
         self.friends_loaded_at = self.current_time();
         self.spawn(move || Message::FriendsLoaded(account.id, friends::list(&account.cookie, account.id)));
     }
@@ -250,12 +266,8 @@ impl App {
             return;
         }
 
-        match result {
-            Ok(list) => self.friends = Some(list),
-            Err(error) => {
-                self.friends = Some(Vec::new());
-                self.on_session_failed(id, error);
-            }
+        if let Err(error) = self.friends.finish(result) {
+            self.on_session_failed(id, error);
         }
     }
 }
@@ -263,6 +275,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::roblox::friends::Presence;
 
     fn fresh_code(code: &str) -> Result<QuickLoginCode> {
         Ok(QuickLoginCode { code: code.into(), private_key: "key".into() })
@@ -289,5 +302,35 @@ mod tests {
         login.take_code(Err(anyhow::anyhow!("timed out")), 0.0);
         assert_eq!(login.error.as_deref(), Some("Couldn't get a sign in code: timed out"));
         assert!(login.code.is_none());
+    }
+
+    fn friend(id: u64) -> Friend {
+        Friend { id, name: format!("u{id}"), display_name: format!("U{id}"), presence: Presence::Online, place_id: None, server_id: None, location: String::new() }
+    }
+
+    fn shown(friends: &FriendsList) -> Option<Vec<u64>> {
+        friends.list.as_ref().map(|list| list.iter().map(|friend| friend.id).collect())
+    }
+
+    #[test]
+    fn a_refresh_that_fails_keeps_the_friends_already_loaded() {
+        let mut friends = FriendsList::default();
+        friends.finish(Ok(vec![friend(1), friend(2)])).unwrap();
+
+        assert!(friends.finish(Err(anyhow::anyhow!("Roblox answered 429"))).is_err());
+        assert_eq!(shown(&friends), Some(vec![1, 2]));
+
+        friends.finish(Ok(vec![friend(2)])).unwrap();
+        assert_eq!(shown(&friends), Some(vec![2]));
+        assert!(!friends.failed);
+    }
+
+    #[test]
+    fn a_first_load_that_fails_is_not_an_empty_friends_list() {
+        let mut friends = FriendsList::default();
+
+        assert!(friends.finish(Err(anyhow::anyhow!("timed out"))).is_err());
+        assert_eq!(shown(&friends), None);
+        assert!(friends.failed);
     }
 }

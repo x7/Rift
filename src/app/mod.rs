@@ -11,7 +11,7 @@ use anyhow::Result;
 use egui::{Context, TextureHandle, TextureOptions};
 use serde_json::Value;
 
-use crate::accounts::session::Login;
+use crate::accounts::session::{FriendsList, Login};
 use crate::accounts::{Account, Accounts};
 use crate::client::install::SharedProgress;
 use crate::client::linux::{SoberConfig, Status};
@@ -75,7 +75,7 @@ pub struct App {
     pub login: Option<Login>,
     pub menu_open: bool,
     pub menu_anchor: egui::Rect,
-    pub friends: Option<Vec<Friend>>,
+    pub friends: FriendsList,
     pub friends_loaded_at: f64,
     pub game_page: Option<GamePage>,
     pending_link: Option<String>,
@@ -121,7 +121,7 @@ impl App {
             login: None,
             menu_open: false,
             menu_anchor: egui::Rect::NOTHING,
-            friends: None,
+            friends: FriendsList::default(),
             friends_loaded_at: 0.0,
             game_page: None,
             exit_after_launch: pending.is_some(),

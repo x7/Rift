@@ -8,7 +8,7 @@ use crate::views::parts;
 const FRIEND_WIDTH: f32 = 84.0;
 
 pub(super) fn draw_friends(app: &mut App, ui: &Ui, position: Pos2, width: f32) -> f32 {
-    let list = app.friends.clone();
+    let (list, failed) = (app.friends.list.clone(), app.friends.failed);
     let online = list.iter().flatten().filter(|friend| friend.presence != Presence::Offline).count();
     let title = match &list {
         Some(loaded) if !loaded.is_empty() => format!("Friends · {online} online"),
@@ -22,6 +22,10 @@ pub(super) fn draw_friends(app: &mut App, ui: &Ui, position: Pos2, width: f32) -
     let top = position.y + height;
     let list = match list {
         Some(loaded) => loaded,
+        None if failed => {
+            kit::draw_text(ui.painter(), pos2(position.x, top), "Couldn't load your friends, press Refresh to try again.", &text_style(13.0, 400, DIM));
+            return height + kit::line_height_for(13.0);
+        }
         None => {
             kit::draw_spinner(ui.painter(), pos2(position.x + 10.0, top + 10.0), 18.0, ACCENT);
             return height + 24.0;
