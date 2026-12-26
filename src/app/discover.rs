@@ -43,10 +43,14 @@ impl Search {
 
 impl App {
     pub fn join_from_input(&mut self) {
-        match links::place_id(&self.join_text) {
-            Some(place) => {
+        match links::pasted_target(&self.join_text) {
+            Some(target) => {
                 self.join_text.clear();
-                self.spawn(move || Message::PlaceResolved(games::resolve_place(place)));
+                self.spawn(move || {
+                    let result = games::resolve_place(target.place());
+
+                    Message::PlaceResolved(target, result)
+                });
             }
             None => self.show_toast("That doesn't look like a game link or ID", false),
         }

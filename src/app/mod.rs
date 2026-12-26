@@ -19,6 +19,7 @@ use crate::client::{self, Os};
 use crate::roblox::auth::{CurrentUser, QuickLoginCode, QuickLoginStatus};
 use crate::roblox::friends::Friend;
 use crate::roblox::games::{self, Game, GameInfo, Pass, Server, Sort};
+use crate::roblox::links::Target;
 use crate::ui::images::Images;
 use crate::ui::kit;
 use crate::ui::toast::{self, Toast};
@@ -32,7 +33,7 @@ use self::store::{Installed, Store};
 pub enum Message {
     DiscoverSorts(Result<Vec<Sort>>),
     SearchResults(u64, String, Result<Vec<Game>>),
-    PlaceResolved(Result<Game>),
+    PlaceResolved(Target, Result<Game>),
     ClientReady(Result<Installed>, bool),
     Launched(Result<()>),
     LinuxStatus(Status),
@@ -166,8 +167,9 @@ impl App {
                 self.show_toast(format!("Couldn't load games: {error}"), false);
             }
             Message::SearchResults(id, query, result) => self.on_search_results(id, query, result),
-            Message::PlaceResolved(Ok(game)) => self.play(Some(game)),
-            Message::PlaceResolved(Err(error)) => self.show_toast(error.to_string(), false),
+            Message::PlaceResolved(Target::Private(place, code), Ok(game)) => self.join_private_server(game, place, code),
+            Message::PlaceResolved(_, Ok(game)) => self.play(Some(game)),
+            Message::PlaceResolved(_, Err(error)) => self.show_toast(error.to_string(), false),
             Message::ClientReady(result, launched) => self.on_client_ready(result, launched),
             Message::Launched(result) => self.on_launched(result),
             Message::LinuxStatus(status) => self.linux_status = Some(status),

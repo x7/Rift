@@ -45,6 +45,12 @@ impl App {
         self.launch(Launch::Join(Target::Server(game.place, server.to_string())));
     }
 
+    pub fn join_private_server(&mut self, game: Game, place: u64, code: String) {
+        self.store.remember_recent(game);
+        self.store.save();
+        self.launch(Launch::Join(Target::Private(place, code)));
+    }
+
     pub fn join_friend(&mut self, friend: &Friend) {
         let target = match (friend.place_id, &friend.server_id) {
             (Some(place), Some(id)) => Target::Server(place, id.clone()),

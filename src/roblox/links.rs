@@ -1,6 +1,6 @@
 const LINK_MARKERS: [&str; 3] = ["/games/", "placeid=", "/experiences/"];
 
-pub fn place_id(input: &str) -> Option<u64> {
+fn place_id(input: &str) -> Option<u64> {
     let text = input.trim();
     if let Ok(id) = text.parse::<u64>() {
         return Some(id);
@@ -14,6 +14,26 @@ pub fn place_id(input: &str) -> Option<u64> {
     })
 }
 
+fn private_server_code(input: &str) -> Option<String> {
+    let marker = "linkcode=";
+    let position = input.to_ascii_lowercase().find(marker)?;
+    let code: String = input[position + marker.len()..]
+        .chars()
+        .take_while(|character| character.is_ascii_alphanumeric() || "-_".contains(*character))
+        .collect();
+
+    Some(code).filter(|code| !code.is_empty())
+}
+
+pub fn pasted_target(input: &str) -> Option<Target> {
+    let place = place_id(input)?;
+
+    Some(match private_server_code(input) {
+        Some(code) => Target::Private(place, code),
+        None => Target::Place(place),
+    })
+}
+
 fn leading_number(text: &str) -> Option<u64> {
     let number: String = text.chars().take_while(|character| character.is_ascii_digit()).collect();
 
@@ -24,20 +44,31 @@ fn leading_number(text: &str) -> Option<u64> {
 pub enum Target {
     Place(u64),
     Server(u64, String),
+    Private(u64, String),
+}
+
+impl Target {
+    pub fn place(&self) -> u64 {
+        match self {
+            Target::Place(place) | Target::Server(place, _) | Target::Private(place, _) => *place,
+        }
+    }
 }
 
 pub fn deep_link(target: &Target) -> String {
     match target {
         Target::Place(place) => format!("roblox://experiences/start?placeId={place}"),
         Target::Server(place, id) => format!("roblox://experiences/start?placeId={place}&gameInstanceId={id}"),
+        Target::Private(place, code) => format!("roblox://experiences/start?placeId={place}&linkCode={code}"),
     }
 }
 
 pub fn player_link(ticket: &str, target: &Target, now_ms: u128, tracker: u64) -> String {
-    let base = format!("https://www.roblox.com/Game/PlaceLauncher.ashx?browserTrackerId={tracker}&isPlayTogetherGame=false");
+    let base = format!("https://www.roblox.com/Game/PlaceLauncher.ashx?browserTrackerId={tracker}");
     let launcher = match target {
-        Target::Place(place) => format!("{base}&request=RequestGame&placeId={place}"),
-        Target::Server(place, id) => format!("{base}&request=RequestGameJob&placeId={place}&gameId={id}"),
+        Target::Place(place) => format!("{base}&isPlayTogetherGame=false&request=RequestGame&placeId={place}"),
+        Target::Server(place, id) => format!("{base}&isPlayTogetherGame=false&request=RequestGameJob&placeId={place}&gameId={id}"),
+        Target::Private(place, code) => format!("{base}&request=RequestPrivateGame&placeId={place}&linkCode={code}"),
     };
     let url = crate::roblox::http::url_encode(&launcher);
 
@@ -81,5 +112,25 @@ mod tests {
         assert!(link.starts_with("roblox-player:1+launchmode:play+gameinfo:TICKET+launchtime:1700+placelauncherurl:https%3A%2F%2Fwww.roblox.com"));
         assert!(link.contains("request%3DRequestGameJob%26placeId%3D920587237%26gameId%3D9d95b884"));
         assert!(!link.contains("&"));
+    }
+
+    #[test]
+    fn a_private_server_link_joins_that_server() {
+        let code = "12345678901234567890123456789012";
+        let pasted = format!(" https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCode={code}&ref=share ");
+        let target = pasted_target(&pasted).unwrap();
+        assert_eq!(deep_link(&target), format!("roblox://experiences/start?placeId=920587237&linkCode={code}"));
+
+        let link = player_link("TICKET", &target, 1700, 5);
+        assert!(link.contains(&format!("request%3DRequestPrivateGame%26placeId%3D920587237%26linkCode%3D{code}+")));
+
+        assert_eq!(pasted_target(&format!("roblox://placeId=77&linkCode={code}")), Some(Target::Private(77, code.into())));
+    }
+
+    #[test]
+    fn an_ordinary_link_still_joins_the_game() {
+        assert_eq!(pasted_target("https://www.roblox.com/games/920587237/Adopt-Me"), Some(Target::Place(920587237)));
+        assert_eq!(pasted_target("https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCode="), Some(Target::Place(920587237)));
+        assert_eq!(pasted_target("https://www.roblox.com/share?code=abc&type=Server"), None);
     }
 }
