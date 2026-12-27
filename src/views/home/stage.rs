@@ -9,7 +9,7 @@ use crate::views::parts;
 const THUMBNAIL_COUNT: usize = 5;
 
 fn trending(app: &App) -> Vec<Game> {
-    let first = app.sorts.as_ref().and_then(|sorts| sorts.first());
+    let first = app.sorts.list.as_ref().and_then(|sorts| sorts.first());
 
     first.map(|sort| sort.games.iter().take(THUMBNAIL_COUNT).cloned().collect()).unwrap_or_default()
 }

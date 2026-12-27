@@ -18,7 +18,7 @@ use crate::client::linux::{SoberConfig, Status};
 use crate::client::{self, Os};
 use crate::roblox::auth::{CurrentUser, QuickLoginCode, QuickLoginStatus};
 use crate::roblox::friends::Friend;
-use crate::roblox::games::{self, Game, GameInfo, Pass, Server, Sort};
+use crate::roblox::games::{Game, GameInfo, Pass, Server, Sort};
 use crate::roblox::links::Target;
 use crate::ui::images::Images;
 use crate::ui::kit;
@@ -26,7 +26,7 @@ use crate::ui::toast::{self, Toast};
 use crate::views::View;
 use crate::views::game::GamePage;
 use crate::{overlays, shell};
-use self::discover::Search;
+use self::discover::{Search, Sorts};
 use self::launch::Launch;
 use self::store::{Installed, Store};
 
@@ -59,7 +59,7 @@ pub struct App {
     pub view_changed_at: f64,
     sender: Sender<Message>,
     receiver: Receiver<Message>,
-    pub sorts: Option<Vec<Sort>>,
+    pub sorts: Sorts,
     pub selected_game: Option<Game>,
     pub discover_tab: String,
     pub query: String,
@@ -105,7 +105,7 @@ impl App {
             view_changed_at: 0.0,
             sender,
             receiver,
-            sorts: None,
+            sorts: Sorts::default(),
             selected_game: None,
             discover_tab: "all".into(),
             query: String::new(),
@@ -132,7 +132,7 @@ impl App {
 
         app.refresh_linux();
         app.reload_sober_config();
-        app.spawn(|| Message::DiscoverSorts(games::fetch_discover_sorts()));
+        app.fetch_sorts();
         app.refresh_account();
 
         app
@@ -161,11 +161,7 @@ impl App {
 
     fn handle_message(&mut self, message: Message) {
         match message {
-            Message::DiscoverSorts(Ok(sorts)) => self.sorts = Some(sorts),
-            Message::DiscoverSorts(Err(error)) => {
-                self.sorts = Some(Vec::new());
-                self.show_toast(format!("Couldn't load games: {error}"), false);
-            }
+            Message::DiscoverSorts(result) => self.on_sorts_loaded(result),
             Message::SearchResults(id, query, result) => self.on_search_results(id, query, result),
             Message::PlaceResolved(Target::Private(place, code), Ok(game)) => self.join_private_server(game, place, code),
             Message::PlaceResolved(_, Ok(game)) => self.play(Some(game)),
@@ -205,7 +201,7 @@ impl App {
     }
 
     pub fn featured_game(&self) -> Option<Game> {
-        let trending = self.sorts.iter().flatten().flat_map(|sort| sort.games.first()).next();
+        let trending = self.sorts.list.iter().flatten().flat_map(|sort| sort.games.first()).next();
 
         self.selected_game.as_ref().or(self.store.recent.first()).or(trending).cloned()
     }
@@ -227,6 +223,7 @@ impl eframe::App for App {
 
         self.poll_login();
         self.poll_friends();
+        self.poll_sorts();
 
         self.images.poll(context);
         egui::CentralPanel::default().frame(egui::Frame::NONE.fill(kit::BACKGROUND)).show(context, |ui| shell::draw(self, ui));

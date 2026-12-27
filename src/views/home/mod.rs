@@ -62,7 +62,7 @@ fn shelves(app: &App) -> Vec<(&'static str, Vec<Game>, Option<&'static str>)> {
         out.push(("Favorites", take(&app.store.favorites), None));
     }
 
-    let trending = app.sorts.as_ref().and_then(|sorts| sorts.first()).map(|sort| take(&sort.games));
+    let trending = app.sorts.list.as_ref().and_then(|sorts| sorts.first()).map(|sort| take(&sort.games));
     if let Some(games) = trending {
         out.push(("Trending now", games, Some("See all")));
     }

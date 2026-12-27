@@ -18,7 +18,7 @@ pub fn draw(app: &mut App, ui: &mut Ui, main: Rect, area: &ScrollArea) -> f32 {
     let width = bounds.right - bounds.left;
 
     let bar_top = top + header_height + 22.0;
-    let sorts = app.sorts.clone().unwrap_or_default();
+    let sorts = app.sorts.list.clone().unwrap_or_default();
     draw_toolbar(app, ui, bounds.left, width, bar_top, &sorts);
 
     let body_top = bar_top + 30.0 + 52.0 + 30.0;
@@ -52,7 +52,7 @@ fn draw_toolbar(app: &mut App, ui: &mut Ui, left: f32, width: f32, top: f32, sor
 }
 
 fn draw_discover_body(app: &mut App, ui: &Ui, left: f32, top: f32, width: f32, sorts: &[Sort]) -> f32 {
-    if app.search.searching() || app.sorts.is_none() {
+    if app.search.searching() || app.sorts.list.is_none() {
         kit::draw_spinner(ui.painter(), pos2(left + 10.0, top + 10.0), 18.0, ACCENT);
         return 24.0;
     }
@@ -71,7 +71,7 @@ fn draw_discover_body(app: &mut App, ui: &Ui, left: f32, top: f32, width: f32, s
 
 fn draw_sections(app: &mut App, ui: &Ui, left: f32, top: f32, width: f32, sorts: &[Sort]) -> f32 {
     if sorts.is_empty() {
-        kit::draw_text(ui.painter(), pos2(left, top), "Couldn't reach Roblox. Search still works.", &text_style(13.0, 400, DIM));
+        kit::draw_text(ui.painter(), pos2(left, top), "Couldn't reach Roblox, will keep trying. Search still works.", &text_style(13.0, 400, DIM));
         return kit::line_height_for(13.0);
     }
 
