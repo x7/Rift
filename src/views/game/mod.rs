@@ -21,6 +21,34 @@ use self::store::draw_store;
 use self::summary::draw_summary;
 use super::{PageBounds, View, page_bounds};
 
+#[derive(Clone, Debug, Default)]
+pub enum Passes {
+    #[default]
+    Unasked,
+    Loading,
+    Loaded(Vec<Pass>),
+    Failed,
+}
+
+impl Passes {
+    fn start(&mut self) -> bool {
+        let needed = matches!(self, Self::Unasked | Self::Failed);
+        if needed {
+            *self = Self::Loading;
+        }
+
+        needed
+    }
+
+    fn finish(&mut self, result: Result<Vec<Pass>>) {
+        match (result, &self) {
+            (Ok(list), _) => *self = Self::Loaded(list),
+            (Err(_), Self::Loaded(_)) => {}
+            (Err(_), _) => *self = Self::Failed,
+        }
+    }
+}
+
 pub struct GamePage {
     pub game: Game,
     pub info: Option<GameInfo>,
@@ -31,7 +59,7 @@ pub struct GamePage {
     pub servers: Option<Vec<Server>>,
     pub server_cursor: Option<String>,
     pub loading_servers: bool,
-    pub passes: Option<Vec<Pass>>,
+    pub passes: Passes,
     pub description_expanded: bool,
     pub back_view: View,
 }
@@ -53,7 +81,7 @@ impl App {
             servers: None,
             server_cursor: None,
             loading_servers: false,
-            passes: None,
+            passes: Passes::default(),
             description_expanded: false,
             back_view: back,
         });
@@ -126,17 +154,22 @@ impl App {
     }
 
     pub fn load_passes(&mut self) {
-        let universe = match self.game_page.as_ref() {
-            Some(page) => page.game.universe,
+        let page = match self.game_page.as_mut() {
+            Some(page) => page,
             None => return,
         };
 
+        if !page.passes.start() {
+            return;
+        }
+
+        let universe = page.game.universe;
         self.spawn(move || Message::PassesLoaded(universe, games::fetch_passes(universe)));
     }
 
     pub fn on_passes_loaded(&mut self, universe: u64, result: Result<Vec<Pass>>) {
         if let Some(page) = self.game_page_for(universe) {
-            page.passes = Some(result.unwrap_or_default());
+            page.passes.finish(result);
         }
     }
 }
@@ -182,19 +215,19 @@ fn draw_tabs(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) -> f32 {
     };
 
     let page = app.game_page.as_mut();
-    let (need_servers, need_passes) = match page {
+    let need_servers = match page {
         Some(page) => {
             page.tab = tab.clone();
-            (page.servers.is_none(), page.passes.is_none())
+            page.servers.is_none()
         }
-        None => (false, false),
+        None => false,
     };
 
     if tab == "servers" && need_servers {
         app.load_servers(false);
     }
 
-    if tab == "store" && need_passes {
+    if tab == "store" {
         app.load_passes();
     }
 
@@ -208,5 +241,37 @@ fn draw_tab_body(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32, gallery_wi
         "servers" => draw_servers(app, ui, bounds, y),
         "store" => draw_store(app, ui, bounds, y),
         _ => draw_about(app, ui, bounds, y, gallery_width),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use anyhow::anyhow;
+
+    use super::*;
+
+    #[test]
+    fn passes_that_fail_to_load_are_not_an_empty_store() {
+        let mut passes = Passes::default();
+        assert!(passes.start());
+        assert!(!passes.start());
+
+        passes.finish(Err(anyhow!("http status: 429")));
+        assert!(matches!(passes, Passes::Failed));
+
+        assert!(passes.start());
+        passes.finish(Ok(Vec::new()));
+        assert!(matches!(&passes, Passes::Loaded(list) if list.is_empty()));
+        assert!(!passes.start());
+    }
+
+    #[test]
+    fn a_late_failure_keeps_the_passes_already_loaded() {
+        let vip = Pass { id: 7, display_name: "VIP".into(), price: Some(100), is_for_sale: true };
+        let mut passes = Passes::Loaded(vec![vip]);
+
+        passes.finish(Err(anyhow!("http status: 429")));
+
+        assert!(matches!(&passes, Passes::Loaded(list) if list.len() == 1));
     }
 }

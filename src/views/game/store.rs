@@ -3,22 +3,32 @@ use egui::{Id, Rect, Ui, pos2, vec2};
 use crate::App;
 use crate::roblox::games::Pass;
 use crate::ui::images::Art;
-use crate::ui::kit::{self, ACCENT, DIM, LINE, LINE_2, SURFACE, SURFACE_2, TEXT, text_style};
-use super::PageBounds;
+use crate::ui::kit::{self, ACCENT, ButtonKind, DIM, LINE, LINE_2, SURFACE, SURFACE_2, TEXT, button, text_style};
+use super::{PageBounds, Passes};
 
 const PASS_CARD_MIN_WIDTH: f32 = 230.0;
 
 pub(super) fn draw_store(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) -> f32 {
-    let passes = app.game_page.as_ref().and_then(|page| page.passes.clone());
+    let passes = app.game_page.as_ref().map(|page| page.passes.clone()).unwrap_or_default();
     let painter = ui.painter().clone();
     kit::draw_panel_title(&painter, pos2(bounds.left, y), "Passes");
     let top = y + kit::line_height_for(15.0) + 14.0;
 
     let passes = match passes {
-        Some(loaded) => loaded,
-        None => {
+        Passes::Loaded(loaded) => loaded,
+        Passes::Unasked | Passes::Loading => {
             kit::draw_spinner(&painter, pos2(bounds.left + 10.0, top + 10.0), 18.0, ACCENT);
             return top + 24.0 - y;
+        }
+        Passes::Failed => {
+            kit::draw_text(&painter, pos2(bounds.left, top), "Couldn't load this game's passes.", &text_style(13.0, 400, DIM));
+            let retry_button = button(ButtonKind::Ghost, "Try again").small().icon("refresh");
+            let (retry, retry_rect) = kit::draw_button(ui, Id::new("passesRetry"), pos2(bounds.left, top + kit::line_height_for(13.0) + 12.0), &retry_button);
+            if retry.clicked() {
+                app.load_passes();
+            }
+
+            return retry_rect.bottom() - y;
         }
     };
 
