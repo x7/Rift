@@ -49,6 +49,41 @@ impl Passes {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct Servers {
+    pub list: Option<Vec<Server>>,
+    pub cursor: Option<String>,
+    pub loading: bool,
+    pub failed: bool,
+}
+
+impl Servers {
+    fn start(&mut self) -> bool {
+        if self.loading {
+            return false;
+        }
+
+        self.loading = true;
+        self.failed = false;
+
+        true
+    }
+
+    fn finish(&mut self, more: bool, result: Result<(Vec<Server>, Option<String>)>) -> Result<()> {
+        self.loading = false;
+        self.failed = result.is_err();
+        let (loaded, cursor) = result?;
+
+        self.cursor = cursor;
+        match (more, self.list.as_mut()) {
+            (true, Some(old)) => old.extend(loaded),
+            _ => self.list = Some(loaded),
+        }
+
+        Ok(())
+    }
+}
+
 pub struct GamePage {
     pub game: Game,
     pub info: Option<GameInfo>,
@@ -56,9 +91,7 @@ pub struct GamePage {
     pub screenshots: Vec<String>,
     pub screenshot_index: usize,
     pub tab: String,
-    pub servers: Option<Vec<Server>>,
-    pub server_cursor: Option<String>,
-    pub loading_servers: bool,
+    pub servers: Servers,
     pub passes: Passes,
     pub description_expanded: bool,
     pub back_view: View,
@@ -78,9 +111,7 @@ impl App {
             screenshots: Vec::new(),
             screenshot_index: 0,
             tab: "about".into(),
-            servers: None,
-            server_cursor: None,
-            loading_servers: false,
+            servers: Servers::default(),
             passes: Passes::default(),
             description_expanded: false,
             back_view: back,
@@ -120,13 +151,16 @@ impl App {
 
     pub fn load_servers(&mut self, more: bool) {
         let page = match self.game_page.as_mut() {
-            Some(page) if !page.loading_servers => page,
-            _ => return,
+            Some(page) => page,
+            None => return,
         };
 
-        page.loading_servers = true;
+        if !page.servers.start() {
+            return;
+        }
+
         let (universe, place) = (page.game.universe, page.game.place);
-        let cursor = page.server_cursor.clone().filter(|_| more);
+        let cursor = page.servers.cursor.clone().filter(|_| more);
         self.spawn(move || Message::ServersLoaded(universe, more, games::fetch_servers(place, cursor.as_deref())));
     }
 
@@ -136,20 +170,8 @@ impl App {
             None => return,
         };
 
-        page.loading_servers = false;
-        let (list, cursor) = match result {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                page.servers.get_or_insert_with(Vec::new);
-                self.show_toast(format!("Couldn't list servers: {error}"), false);
-                return;
-            }
-        };
-
-        page.server_cursor = cursor;
-        match (more, page.servers.as_mut()) {
-            (true, Some(old)) => old.extend(list),
-            _ => page.servers = Some(list),
+        if let Err(error) = page.servers.finish(more, result) {
+            self.show_toast(format!("Couldn't list servers: {error}"), false);
         }
     }
 
@@ -218,7 +240,7 @@ fn draw_tabs(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) -> f32 {
     let need_servers = match page {
         Some(page) => {
             page.tab = tab.clone();
-            page.servers.is_none()
+            page.servers.list.is_none()
         }
         None => false,
     };
@@ -249,6 +271,47 @@ mod tests {
     use anyhow::anyhow;
 
     use super::*;
+
+    fn server(id: &str) -> Server {
+        Server { id: id.into(), playing: 3, max_players: 10, ping: None, fps: None }
+    }
+
+    fn shown(servers: &Servers) -> Option<Vec<&str>> {
+        servers.list.as_ref().map(|list| list.iter().map(|server| server.id.as_str()).collect())
+    }
+
+    #[test]
+    fn servers_that_fail_to_load_are_not_an_empty_list() {
+        let mut servers = Servers::default();
+        assert!(servers.start());
+        assert!(!servers.start());
+
+        assert!(servers.finish(false, Err(anyhow!("http status: 429"))).is_err());
+        assert_eq!(shown(&servers), None);
+        assert!(servers.failed);
+
+        assert!(servers.start());
+        assert!(!servers.failed);
+        servers.finish(false, Ok((Vec::new(), None))).unwrap();
+        assert_eq!(shown(&servers), Some(Vec::new()));
+        assert!(!servers.failed);
+    }
+
+    #[test]
+    fn a_failed_reload_keeps_the_servers_already_listed() {
+        let mut servers = Servers::default();
+        servers.finish(false, Ok((vec![server("a")], Some("next".into())))).unwrap();
+
+        assert!(servers.finish(true, Err(anyhow!("http status: 429"))).is_err());
+        assert_eq!(shown(&servers), Some(vec!["a"]));
+        assert_eq!(servers.cursor.as_deref(), Some("next"));
+
+        servers.finish(true, Ok((vec![server("b")], None))).unwrap();
+        assert_eq!(shown(&servers), Some(vec!["a", "b"]));
+
+        servers.finish(false, Ok((vec![server("c")], None))).unwrap();
+        assert_eq!(shown(&servers), Some(vec!["c"]));
+    }
 
     #[test]
     fn passes_that_fail_to_load_are_not_an_empty_store() {

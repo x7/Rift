@@ -7,8 +7,8 @@ use crate::views::parts;
 use super::PageBounds;
 
 pub(super) fn draw_servers(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) -> f32 {
-    let (list, loading, has_more_servers, game) = match app.game_page.as_ref() {
-        Some(page) => (page.servers.clone(), page.loading_servers, page.server_cursor.is_some(), page.game.clone()),
+    let (servers, game) = match app.game_page.as_ref() {
+        Some(page) => (page.servers.clone(), page.game.clone()),
         None => return 0.0,
     };
 
@@ -20,8 +20,18 @@ pub(super) fn draw_servers(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) 
     }
 
     let top = y + kit::line_height_for(15.0) + 14.0;
-    let list = match list {
+    let list = match servers.list {
         Some(loaded) => loaded,
+        None if servers.failed => {
+            kit::draw_text(painter, pos2(bounds.left, top), "Couldn't load this game's servers.", &text_style(13.0, 400, DIM));
+            let retry_button = button(ButtonKind::Ghost, "Try again").small().icon("refresh");
+            let (retry, retry_rect) = kit::draw_button(ui, Id::new("serversRetry"), pos2(bounds.left, top + kit::line_height_for(13.0) + 12.0), &retry_button);
+            if retry.clicked() {
+                app.load_servers(false);
+            }
+
+            return retry_rect.bottom() - y;
+        }
         None => {
             kit::draw_spinner(painter, pos2(bounds.left + 10.0, top + 10.0), 18.0, ACCENT);
             return top + 24.0 - y;
@@ -43,13 +53,13 @@ pub(super) fn draw_servers(app: &mut App, ui: &Ui, bounds: &PageBounds, y: f32) 
         row_y += 58.0 + 8.0;
     }
 
-    if !has_more_servers {
+    if servers.cursor.is_none() {
         return row_y - y;
     }
 
-    let more_button = button(ButtonKind::Ghost, "Load more servers").disabled(loading);
+    let more_button = button(ButtonKind::Ghost, "Load more servers").disabled(servers.loading);
     let (more, more_rect) = kit::draw_button(ui, Id::new("srvMore"), pos2(bounds.left, row_y + 4.0), &more_button);
-    if more.clicked() && !loading {
+    if more.clicked() && !servers.loading {
         app.load_servers(true);
     }
 
