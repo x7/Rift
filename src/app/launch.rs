@@ -32,22 +32,19 @@ impl App {
             None => Launch::App,
         };
         if let Some(game) = game {
-            self.store.remember_recent(game);
-            self.store.save();
+            self.store.edit(|store| store.remember_recent(game));
         }
 
         self.launch(request);
     }
 
     pub fn join_server(&mut self, game: &Game, server: &str) {
-        self.store.remember_recent(game.clone());
-        self.store.save();
+        self.store.edit(|store| store.remember_recent(game.clone()));
         self.launch(Launch::Join(Target::Server(game.place, server.to_string())));
     }
 
     pub fn join_private_server(&mut self, game: Game, place: u64, code: String) {
-        self.store.remember_recent(game);
-        self.store.save();
+        self.store.edit(|store| store.remember_recent(game));
         self.launch(Launch::Join(Target::Private(place, code)));
     }
 
@@ -148,8 +145,7 @@ impl App {
         };
 
         self.show_toast(format!("Roblox {} is ready", installed.version), true);
-        self.store.installed = Some(installed);
-        self.store.save();
+        self.store.edit(|store| store.installed = Some(installed));
 
         if launched {
             self.on_launched(Ok(()));

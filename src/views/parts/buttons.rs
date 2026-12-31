@@ -65,8 +65,7 @@ pub fn draw_game_buttons(app: &mut App, ui: &Ui, position: Pos2, game: &Game) ->
     };
     let star = Rect::from_min_size(position, vec2(44.0, 44.0));
     if draw_round_icon_button(ui, Id::new("gameFav"), star, icon, favorite) {
-        app.store.toggle_favorite(game);
-        app.store.save();
+        app.store.edit(|store| store.set_favorite(game, !favorite));
     }
 
     let web = star.translate(vec2(54.0, 0.0));

@@ -108,8 +108,8 @@ pub(super) fn draw_launcher_panel(app: &mut App, ui: &mut Ui, position: Pos2, wi
     let mut y = position.y + draw_section_title(ui, position, "Launcher");
     let close = ("setClose", "Close Rift after launching", "Get out of the way once Roblox starts", app.store.close_on_launch);
     if draw_toggle_row(ui, pos2(position.x, y), width, close, &mut y) {
-        app.store.close_on_launch = !app.store.close_on_launch;
-        app.store.save();
+        let close = !app.store.close_on_launch;
+        app.store.edit(|store| store.close_on_launch = close);
     }
 
     y - position.y

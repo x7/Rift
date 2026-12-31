@@ -214,7 +214,7 @@ impl eframe::App for App {
         }
 
         if context.input(|input| input.events.contains(&egui::Event::WindowFocused(true))) {
-            self.reload_sober_config();
+            self.reload_settings();
         }
 
         if let Some(link) = self.pending_link.take() {

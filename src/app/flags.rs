@@ -8,6 +8,15 @@ use crate::client::linux::SoberConfig;
 use crate::views::settings::flags::parse_flag_value;
 
 impl App {
+    pub fn reload_settings(&mut self) {
+        self.store.reload();
+        if self.sober_config.is_none() {
+            self.flags = self.store.fast_flags.clone();
+        }
+
+        self.reload_sober_config();
+    }
+
     pub fn reload_sober_config(&mut self) {
         if self.os != Os::Linux {
             return;
@@ -33,8 +42,7 @@ impl App {
         });
 
         if saved {
-            self.store.fast_flags.clear();
-            self.store.save();
+            self.store.edit(|store| store.fast_flags.clear());
         }
     }
 
@@ -52,9 +60,8 @@ impl App {
             return saved;
         }
 
-        change(&mut self.flags);
-        self.store.fast_flags = self.flags.clone();
-        self.store.save();
+        self.store.edit(|store| change(&mut store.fast_flags));
+        self.flags = self.store.fast_flags.clone();
         self.show_toast("Saved, applies next launch", true);
 
         true
