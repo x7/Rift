@@ -41,8 +41,8 @@ pub enum Message {
     LoginCode(Result<QuickLoginCode>),
     LoginStatus(Result<QuickLoginStatus>),
     SignedIn(Result<Account>),
-    AccountRefreshed(u64, Result<(CurrentUser, Option<u64>)>),
-    FriendsLoaded(u64, Result<Vec<Friend>>),
+    AccountRefreshed(Account, Result<(CurrentUser, Option<u64>)>),
+    FriendsLoaded(Account, Result<Vec<Friend>>),
     GameInfoLoaded(u64, Result<GameInfo>),
     GalleryLoaded(u64, Vec<String>),
     ServersLoaded(u64, bool, Result<(Vec<Server>, Option<String>)>),
@@ -178,8 +178,8 @@ impl App {
             Message::LoginCode(result) => self.on_login_code(result),
             Message::LoginStatus(result) => self.on_login_status(result),
             Message::SignedIn(result) => self.on_signed_in(result),
-            Message::AccountRefreshed(id, result) => self.on_account_refreshed(id, result),
-            Message::FriendsLoaded(id, result) => self.on_friends_loaded(id, result),
+            Message::AccountRefreshed(account, result) => self.on_account_refreshed(account, result),
+            Message::FriendsLoaded(account, result) => self.on_friends_loaded(account, result),
             Message::GameInfoLoaded(universe, result) => self.on_game_info(universe, result),
             Message::GalleryLoaded(universe, shots) => self.on_gallery_loaded(universe, shots),
             Message::ServersLoaded(universe, more, result) => self.on_servers_loaded(universe, more, result),
@@ -215,6 +215,7 @@ impl eframe::App for App {
 
         if context.input(|input| input.events.contains(&egui::Event::WindowFocused(true))) {
             self.reload_settings();
+            self.reload_accounts();
         }
 
         if let Some(link) = self.pending_link.take() {

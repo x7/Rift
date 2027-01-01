@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use crate::App;
-use crate::accounts::Account;
+use crate::accounts::{Account, Accounts};
 use crate::app::Message;
 use crate::roblox::auth::{self, CurrentUser, QuickLoginCode, QuickLoginStatus};
 use crate::roblox::friends::{self, Friend};
@@ -65,6 +65,21 @@ fn finish_login(code: QuickLoginCode) -> Result<Account> {
 impl App {
     fn current_time(&self) -> f64 {
         self.context.input(|input| input.time)
+    }
+
+    fn update_accounts<T>(&mut self, change: impl FnOnce(&mut Accounts) -> T) -> T {
+        let cookie = self.accounts.cookie();
+        let result = change(&mut self.accounts);
+        if self.accounts.cookie() != cookie {
+            self.friends = FriendsList::default();
+            self.refresh_account();
+        }
+
+        result
+    }
+
+    pub fn reload_accounts(&mut self) {
+        self.update_accounts(Accounts::reload);
     }
 
     pub fn start_login(&mut self) {
@@ -163,10 +178,7 @@ impl App {
 
         self.login = None;
         self.show_toast(format!("Signed in as {}", account.display_name), true);
-        self.accounts.add_or_update(account);
-        self.accounts.save();
-        self.friends = FriendsList::default();
-        self.refresh_friends();
+        self.update_accounts(|accounts| accounts.edit(|latest| latest.add_or_update(account)));
     }
 
     pub fn refresh_account(&mut self) {
@@ -182,34 +194,34 @@ impl App {
                 Ok((current_user, robux))
             });
 
-            Message::AccountRefreshed(account.id, result)
+            Message::AccountRefreshed(account, result)
         });
         self.refresh_friends();
     }
 
-    pub fn on_account_refreshed(&mut self, id: u64, result: Result<(CurrentUser, Option<u64>)>) {
+    pub fn on_account_refreshed(&mut self, account: Account, result: Result<(CurrentUser, Option<u64>)>) {
         let (current_user, robux) = match result {
             Ok(loaded) => loaded,
-            Err(error) => return self.on_session_failed(id, error),
+            Err(error) => return self.on_session_failed(account, error),
         };
 
-        if let Some(account) = self.accounts.list.iter_mut().find(|account| account.id == id) {
-            account.refresh(current_user, robux);
-        }
-
-        self.accounts.save();
+        self.update_accounts(|accounts| {
+            accounts.edit(|latest| {
+                if let Some(saved) = latest.list.iter_mut().find(|saved| saved.id == account.id) {
+                    saved.refresh(current_user, robux);
+                }
+            })
+        });
     }
 
-    fn on_session_failed(&mut self, id: u64, error: anyhow::Error) {
+    fn on_session_failed(&mut self, account: Account, error: anyhow::Error) {
         if !error.is::<http::SessionExpired>() {
             return;
         }
 
-        let name = self.accounts.list.iter().find(|account| account.id == id).map(|account| account.display_name.clone()).unwrap_or_default();
-        self.accounts.remove(id);
-        self.accounts.save();
-        self.friends = FriendsList::default();
-        self.show_toast(format!("{name} was signed out on Roblox's side, sign in again"), false);
+        if let Some(removed) = self.update_accounts(|accounts| accounts.edit(|latest| latest.remove_expired(&account))) {
+            self.show_toast(format!("{} was signed out on Roblox's side, sign in again", removed.display_name), false);
+        }
     }
 
     pub fn switch_account(&mut self, id: u64) {
@@ -218,28 +230,21 @@ impl App {
             return;
         }
 
-        self.accounts.active = Some(id);
-        self.accounts.save();
-        self.friends = FriendsList::default();
-        self.refresh_account();
+        self.update_accounts(|accounts| accounts.edit(|latest| latest.switch_to(id)));
     }
 
     pub fn sign_out(&mut self, id: u64) {
         self.menu_open = false;
-        let account = match self.accounts.list.iter().find(|account| account.id == id) {
-            Some(account) => account.clone(),
+        let account = match self.update_accounts(|accounts| accounts.edit(|latest| latest.remove(id))) {
+            Some(account) => account,
             None => return,
         };
 
+        self.show_toast(format!("Signed out of {}", account.display_name), true);
         self.spawn(move || {
             auth::logout(&account.cookie);
             Message::Done
         });
-        self.accounts.remove(id);
-        self.accounts.save();
-        self.friends = FriendsList::default();
-        self.show_toast(format!("Signed out of {}", account.display_name), true);
-        self.refresh_account();
     }
 
     pub fn refresh_friends(&mut self) {
@@ -250,7 +255,11 @@ impl App {
 
         self.friends.failed = false;
         self.friends_loaded_at = self.current_time();
-        self.spawn(move || Message::FriendsLoaded(account.id, friends::list(&account.cookie, account.id)));
+        self.spawn(move || {
+            let result = friends::list(&account.cookie, account.id);
+
+            Message::FriendsLoaded(account, result)
+        });
     }
 
     pub fn poll_friends(&mut self) {
@@ -261,13 +270,13 @@ impl App {
         self.refresh_friends();
     }
 
-    pub fn on_friends_loaded(&mut self, id: u64, result: Result<Vec<Friend>>) {
-        if self.accounts.active != Some(id) {
+    pub fn on_friends_loaded(&mut self, account: Account, result: Result<Vec<Friend>>) {
+        if self.accounts.cookie().as_ref() != Some(&account.cookie) {
             return;
         }
 
         if let Err(error) = self.friends.finish(result) {
-            self.on_session_failed(id, error);
+            self.on_session_failed(account, error);
         }
     }
 }
