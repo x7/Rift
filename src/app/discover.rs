@@ -4,8 +4,9 @@ use anyhow::Result;
 
 use crate::App;
 use crate::app::Message;
+use crate::app::launch::Launch;
 use crate::roblox::games::{self, Game, Sort};
-use crate::roblox::links;
+use crate::roblox::{links, share};
 
 const SORTS_RETRY_INTERVAL: f64 = 15.0;
 
@@ -98,6 +99,12 @@ impl App {
     }
 
     pub fn join_from_input(&mut self) {
+        if let Some(shared) = share::pasted_share(&self.join_text) {
+            self.join_text.clear();
+            self.launch(Launch::Share(shared));
+            return;
+        }
+
         match links::pasted_target(&self.join_text) {
             Some(target) => {
                 self.join_text.clear();

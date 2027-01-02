@@ -11,11 +11,13 @@ use crate::roblox::auth;
 use crate::roblox::friends::Friend;
 use crate::roblox::games::Game;
 use crate::roblox::links::{self, Target};
+use crate::roblox::share::{self, ShareLink};
 use crate::views::View;
 
 pub enum Launch {
     App,
     Link(String),
+    Share(ShareLink),
     Join(Target),
 }
 
@@ -169,6 +171,10 @@ fn launch_link_for(request: Launch, cookie: Option<String>) -> Result<Option<Str
     let target = match request {
         Launch::App => return Ok(None),
         Launch::Link(link) => return Ok(Some(link)),
+        Launch::Share(shared) => match &cookie {
+            Some(cookie) => share::resolve(cookie, &shared)?,
+            None => return Ok(Some(share::deep_link(&shared))),
+        },
         Launch::Join(target) => target,
     };
     let cookie = match cookie {

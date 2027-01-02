@@ -205,6 +205,10 @@ pub fn resolve_place(place: u64) -> Result<Game> {
     Ok(fetch_details(universe)?.game)
 }
 
+pub fn root_place(universe: u64) -> Result<u64> {
+    Ok(fetch_details(universe)?.game.place)
+}
+
 fn fetch_details(universe: u64) -> Result<GameInfo> {
     let list: DataList<Details> = http::get_json(&format!("https://games.roblox.com/v1/games?universeIds={universe}"))?;
     let details = list.data.into_iter().next().filter(|details| details.id != 0).ok_or_else(|| anyhow!("Roblox didn't return details for this game"))?;
